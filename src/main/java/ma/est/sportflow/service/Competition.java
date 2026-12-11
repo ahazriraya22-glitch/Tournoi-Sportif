@@ -1,0 +1,14 @@
+package ma.est.sportflow.service;
+import ma.est.sportflow.entity.*; import jakarta.persistence.*; import java.util.*;
+public class Competition {
+static void game(EntityManager e,Long t,Long a,Long b,int stage,int group){Game g=new Game();g.tournament=t;g.home=a;g.away=b;g.stage=stage;g.groupNo=group;g.status="PLANNED";e.persist(g);}
+public static void generate(EntityManager e,Tournament t){if(!e.createQuery("from Game where tournament=:t",Game.class).setParameter("t",t.id).getResultList().isEmpty())throw new IllegalArgumentException("Calendrier existant");var teams=e.createQuery("from Team where tournament=:t and status='APPROVED' order by id",Team.class).setParameter("t",t.id).getResultList();int n=teams.size();if(t.format.equals("GROUPS")&&n<4)throw new IllegalArgumentException("Quatre équipes minimum");if(n<2)throw new IllegalArgumentException("Deux équipes minimum");if(t.format.equals("KNOCKOUT")){if(Integer.bitCount(n)!=1)throw new IllegalArgumentException("Nombre d'équipes puissance de 2 requis");for(int i=0;i<n;i+=2)game(e,t.id,teams.get(i).id,teams.get(i+1).id,1,0);}else{for(int i=0;i<n;i++)for(int j=i+1;j<n;j++)if(!t.format.equals("GROUPS")||i%2==j%2)game(e,t.id,teams.get(i).id,teams.get(j).id,1,t.format.equals("GROUPS")?i%2+1:0);}}
+public static void advance(EntityManager e,Tournament t,Game g){
+ e.flush(); if(t.format.equals("LEAGUE"))return;
+ var round=e.createQuery("from Game where tournament=:t and stage=:s order by id",Game.class).setParameter("t",t.id).setParameter("s",g.stage).getResultList();
+ if(round.stream().anyMatch(x->!"FINAL".equals(x.status)))return;
+ if(t.format.equals("GROUPS")&&g.stage==1){var teams=e.createQuery("from Team where tournament=:t and status='APPROVED' order by id",Team.class).setParameter("t",t.id).getResultList();var a=new ArrayList<Team>();var b=new ArrayList<Team>();for(int i=0;i<teams.size();i++)(i%2==0?a:b).add(teams.get(i));var x=standings(a,round);var y=standings(b,round);game(e,t.id,x.get(0)[0],y.get(0)[0],2,0);return;}
+ if(round.size()<2)return;var winners=new ArrayList<Long>();for(Game x:round)winners.add(x.homeScore>x.awayScore?x.home:x.away);for(int i=0;i<winners.size();i+=2)game(e,t.id,winners.get(i),winners.get(i+1),g.stage+1,0);
+}
+public static List<long[]> standings(List<Team> teams,List<Game> games){Map<Long,long[]> m=new LinkedHashMap<>();for(Team t:teams)m.put(t.id,new long[]{t.id,0,0,0,0});for(Game g:games)if("FINAL".equals(g.status)&&g.homeScore!=null&&m.containsKey(g.home)&&m.containsKey(g.away)){var a=m.get(g.home);var b=m.get(g.away);a[1]++;b[1]++;a[3]+=g.homeScore;a[4]+=g.awayScore;b[3]+=g.awayScore;b[4]+=g.homeScore;if(g.homeScore>g.awayScore)a[2]+=3;else if(g.homeScore<g.awayScore)b[2]+=3;else{a[2]++;b[2]++;}}var l=new ArrayList<>(m.values());l.sort(Comparator.<long[]>comparingLong(x->x[2]).thenComparingLong(x->x[3]-x[4]).thenComparingLong(x->x[3]).reversed());return l;}
+}
