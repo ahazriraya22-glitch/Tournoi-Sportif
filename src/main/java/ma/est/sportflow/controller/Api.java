@@ -1,0 +1,3 @@
+package ma.est.sportflow.controller;
+import jakarta.ws.rs.*;import jakarta.ws.rs.core.*;import ma.est.sportflow.dao.DB;import ma.est.sportflow.entity.*;
+@Path("/results") public class Api {@GET @Produces(MediaType.APPLICATION_JSON) public String results(){var approved=DB.all(Tournament.class).stream().filter(t->"APPROVED".equals(t.status)).map(t->t.id).toList();return DB.all(Game.class).stream().filter(g->approved.contains(g.tournament)&&"FINAL".equals(g.status)).map(g->String.format("{\"id\":%d,\"tournament\":%d,\"home\":%d,\"away\":%d,\"homeScore\":%d,\"awayScore\":%d}",g.id,g.tournament,g.home,g.away,g.homeScore,g.awayScore)).collect(java.util.stream.Collectors.joining(",","[","]"));}}
